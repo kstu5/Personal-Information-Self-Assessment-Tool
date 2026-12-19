@@ -2,9 +2,9 @@
 
 게시글·문서·이미지를 공유하기 전에 개인정보와 인증정보 후보를 찾고, 원문을 확인하며 가리거나 수정하는 **Windows용 로컬 프로그램**입니다.
 
-**소스 버전: 0.1.5** · 검출 목록 정리 → 개별 처리 또는 선택한 연결 정보 처리 → 원본과 비교 → 사본 생성·재검사
+**현재 버전 0.1.5** · 검출 목록 정리 → 개별 처리 또는 선택한 연결 정보 처리 → 원본과 비교 → 사본 생성·재검사
 
-0.1.5는 파일 검사에 원문 중심 가림·가명 치환, 사용자가 직접 만드는 연결 정보, 동명이인의 위치별 분류, 선택형 동일값 일괄 변경을 추가합니다. 아래 GitHub 다운로드 링크는 공개 배포된 0.1.4입니다.
+0.1.5는 파일 검사에 원문 중심 가림·가명 치환, 사용자가 직접 만드는 연결 정보, 동명이인의 위치별 분류, 선택형 동일값 일괄 변경을 추가합니다. 파일·게시글의 짧은 글자 선택과 문서 페이지에서 마우스를 뗄 때의 범위 인식을 수정했습니다.
 
 ### 0.1.5 파일 검사
 
@@ -16,7 +16,7 @@
 - PDF·문서 내장 이미지의 문구 교체와 대용량 처리 확장은 설계 단계입니다. 현재 지원되는 영역 가림과 파일 처리 한도를 사용합니다. 가명 치환은 문구 수정이 가능한 위치에서 제공합니다.
 - 연결·인물 분류·가명 대응은 현재 파일의 검토 세션에만 유지하며 사본이나 일반 로그에 저장하지 않습니다. 오탐·누락은 남아 있으므로 원문과 저장 사본을 확인하세요.
 
-**공개 배포본 0.1.4는 게시글 검토 기능·화면 통일, 사용자 추가 항목의 유형 지정, 게시글·파일 자동 가림, 문서 페이지에서 직접 글자 선택, HWP 5 수정 사본 저장을 제공합니다.** 이전 버전에서 작업을 저장하고 앱을 종료한 뒤 새 설치 파일로 업데이트하세요.
+이전 버전에서 작업을 저장하고 앱을 종료한 뒤 새 설치 파일로 업데이트하세요.
 
 검사는 PC 안에서 수행합니다. 문서 파일은 원본에 덮어쓰지 않고 새 사본으로 저장합니다. **자동 탐지에는 오탐과 누락이 있으므로, 공유 전 수정 사본을 직접 확인하세요.**
 
@@ -26,12 +26,12 @@
 
 | 파일 | 용도 |
 |---|---|
-| **[Windows 설치 파일](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/download/v0.1.4/PrivacySelfAssessmentTool-Setup-0.1.4.exe)** | 프로그램을 처음 설치하거나 이전 버전에서 업데이트 |
-| [기본 예시 22개 ZIP](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/download/v0.1.4/PrivacySelfAssessmentTool-Examples-0.1.4.zip) | 설치판과 같은 문서 12종·게시글 10개 |
-| [확장 테스트 52개 ZIP](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/download/v0.1.4/PrivacySelfAssessmentTool-TestExamples-0.1.4.zip) | 기본 22개에 문맥 비교 문서 28개·인증정보 문서 2개를 더한 묶음 |
-| [게시글 예시 10개 ZIP](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/download/v0.1.4/PrivacySelfAssessmentTool-Posts-0.1.4.zip) | 게시글 검사에서 불러오는 `.piipost` 파일만 다운로드 |
+| **[Windows 설치 파일](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/download/v0.1.5/PrivacySelfAssessmentTool-Setup-0.1.5.exe)** | 프로그램을 처음 설치하거나 이전 버전에서 업데이트 |
+| [기본 예시 22개 ZIP](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/download/v0.1.5/PrivacySelfAssessmentTool-Examples-0.1.5.zip) | 설치판과 같은 문서 12종·게시글 10개 |
+| [확장 예시 52개 ZIP](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/download/v0.1.5/PrivacySelfAssessmentTool-TestExamples-0.1.5.zip) | 기본 22개에 문맥 비교 문서 28개·인증정보 문서 2개를 더한 묶음 |
+| [게시글 예시 10개 ZIP](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/download/v0.1.5/PrivacySelfAssessmentTool-Posts-0.1.5.zip) | 게시글 검사에서 불러오는 `.piipost` 파일만 다운로드 |
 
-[Release 0.1.4과 전체 변경사항](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/tag/v0.1.4) · [파일 해시 확인](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/download/v0.1.4/SHA256SUMS.txt) · [확장 ZIP 전용 해시](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/download/v0.1.4/PrivacySelfAssessmentTool-TestExamples-0.1.4.sha256.txt)
+[0.1.5 릴리스와 변경사항](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/tag/v0.1.5) · [파일 해시 확인](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/download/v0.1.5/SHA256SUMS.txt) · [확장 ZIP 전용 해시](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/download/v0.1.5/PrivacySelfAssessmentTool-TestExamples-0.1.5.sha256.txt)
 
 GitHub의 **Source code ZIP/TAR는 개발용 소스**입니다. 일반 사용자는 위 Windows 설치 파일을 받으세요. EXE에는 코드 서명을 적용하지 않았으며, SHA-256으로 다운로드한 파일이 배포본과 일치하는지 확인할 수 있습니다.
 
