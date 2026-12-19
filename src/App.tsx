@@ -1,3 +1,4 @@
+import {APP_VERSION} from './appVersion';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, boot } from './api';
@@ -131,7 +132,7 @@ export function App() {
   const savedTime=file ? new Date(file.savedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false}) : '';
 
   return <div className="app">
-    <header className="topbar"><a className="brand" href="#" onClick={e=>{e.preventDefault();setMode('home');}}><span className="brand-icon"><Icon name="scan" size={23}/></span><span><strong>개인정보 자가진단 도구</strong><small>게시글과 파일, 한 번 더 살펴보기</small></span></a><nav className="mode-nav" aria-label="검사 종류"><button aria-current={mode==='post'?'page':undefined} onClick={()=>setMode('post')}>게시글 검사</button><button aria-current={mode==='files'?'page':undefined} onClick={()=>setMode('files')}>파일 검사</button></nav><span className="local-badge"><span/>내 PC에서 검사</span></header>
+    <header className="topbar"><a className="brand" href="#" onClick={e=>{e.preventDefault();setMode('home');}}><span className="brand-icon"><Icon name="scan" size={23}/></span><span><strong>개인정보 자가진단 도구</strong><small>v{APP_VERSION} · 게시글과 파일, 한 번 더 살펴보기</small></span></a><nav className="mode-nav" aria-label="검사 종류"><button aria-current={mode==='post'?'page':undefined} onClick={()=>setMode('post')}>게시글 검사</button><button aria-current={mode==='files'?'page':undefined} onClick={()=>setMode('files')}>파일 검사</button></nav><span className="local-badge"><span/>내 PC에서 검사</span></header>
     {mode==='home'&&<main><section className="entry-home"><span className="eyebrow">공유하기 전에, 나와 다른 사람의 정보를 지켜요.</span><h1>무엇을 검사할까요?</h1><p>게시글도, 첨부할 문서도.<br/>내 컴퓨터에서 살펴보고 필요한 부분만 가려 보세요.</p><div className="entry-options"><button onClick={()=>setMode('post')}><Icon name="file" size={30}/><span className="eyebrow">POST REVIEW</span><strong>게시글 검사</strong><p>글을 작성하거나 붙여 넣고<br/>개인정보를 확인하세요.</p><span>작성한 글 이어서 보기 <Icon name="arrow"/></span></button><button onClick={()=>setMode('files')}><Icon name="folder" size={30}/><span className="eyebrow">FILE REVIEW</span><strong>파일 검사</strong><p>문서와 이미지를 확인하고<br/>가림을 적용한 사본을 만드세요.</p><span>파일 선택하고 검토하기 <Icon name="arrow"/></span></button></div><div className="entry-note"><span>문서를 외부 AI 서비스로 보내지 않습니다.</span><span>파일 검사는 원본을 보존하고 새 사본으로 제공합니다.</span></div></section></main>}
     <main hidden={mode!=='post'}>
       <nav className="steps" aria-label="작업 단계"><button disabled={io||reviewBusy} aria-current={view==='write'?'step':undefined} onClick={resumeWriting}><b>1</b>게시글 작성</button><span className="step-line"/><button disabled={!result||io||reviewBusy} aria-current={view==='results'?'step':undefined} onClick={()=>setView('results')}><b>2</b>검사 결과</button></nav>

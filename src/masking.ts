@@ -5,7 +5,7 @@ export const RISKS: {key:Risk; name:string}[] = [
   {key:'LOW',name:'낮음'}, {key:'INFO',name:'참고'},
 ];
 export type MaskMode = 'partial'|'full'|'keep'|'custom';
-export type MaskChoice = {mode:'partial'} | {mode:'full'} | {mode:'keep'} | {mode:'custom'; text:string};
+export type MaskChoice = {mode:'partial'} | {mode:'full'} | {mode:'keep'} | {mode:'custom'; text:string; source?:'pseudonym'};
 export type MaskChoices = Record<string, MaskChoice>;
 export const MODE_NAMES: Record<MaskMode,string> = {
   partial:'부분 가림', full:'전체 가림', keep:'가리지 않음', custom:'직접 수정',

@@ -1,0 +1,14 @@
+.file-connections{background:#fff;border:1px solid #d7e4dc;border-radius:12px;padding:16px;margin:0 0 14px;overflow-wrap:anywhere}
+.file-connections h3{font-size:15px;margin:8px 0}.file-connections small{display:block;font-size:12px;color:#577164}
+.file-connections h3 small{display:inline;font-weight:400}.file-connections button,.file-connections select,.file-connections input[type=search]{font:inherit;border:1px solid #c6d9ce;background:#fff;color:#254b38;border-radius:6px;padding:7px 9px;max-width:100%}
+.file-connections button:disabled{opacity:.45}.file-connections label{display:flex;align-items:center;gap:7px;margin:10px 0;flex-wrap:wrap}.file-connections label span{flex:1;min-width:0}
+.file-connections select{min-width:0;flex:1}.file-connections details{margin:12px 0}.file-connections summary{cursor:pointer}
+.connection-actions{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}.connection-related,.connection-row{border-bottom:1px solid #dde8e1;padding:10px 0}
+.connection-row{display:flex;align-items:center;gap:8px}.connection-row span{min-width:0;flex:1}
+.connection-expand{background:#f1f7f3;border-left:3px solid #679d7b;padding:12px;margin:10px 0}.connection-related p{white-space:pre-wrap}
+.connection-plan,.connection-review{background:#e8f1fb;border-left:3px solid #396e9d;padding:12px;margin:10px 0}.connection-plan p{white-space:pre-wrap}
+.connection-error{color:#9e2836}.file-highlight.connection-person{padding:2px 5px;border:2px solid #147156;background:#d8f2e8;color:#154838;box-decoration-break:clone}
+.file-highlight.person-b{border:2px dashed #82409f;background:#f2e2fa;color:#55216d}.file-highlight.person-other{border:3px double #8d5b12;background:#ffefc9;color:#69410c}
+.file-highlight.connection-member{outline:2px solid #3d6f9e;outline-offset:2px;background:#e1f0ff}
+.document-hit.connection-person{border:2px solid #147156!important}.document-hit.person-b{border:2px dashed #82409f!important}.document-hit.person-other{border:3px double #8d5b12!important}
+.document-hit.connection-member{outline:3px solid #3d6f9e;background:#d6eaff44!important}

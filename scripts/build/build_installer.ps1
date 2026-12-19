@@ -59,7 +59,8 @@ try {
     $notices | Set-Content -LiteralPath (Join-Path $stage 'THIRD-PARTY-NOTICES.txt') -Encoding UTF8
     $sourceCommit = (& git rev-parse HEAD).Trim()
     if ($LASTEXITCODE -ne 0) { throw 'Cannot identify the release source commit.' }
-    @{ version=$version; sourceCommit=$sourceCommit } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stage 'BUILD-INFO.json') -Encoding UTF8
+    $sourceDirty = [bool](& git status --porcelain)
+    @{ version=$version; sourceCommit=$sourceCommit; sourceDirty=$sourceDirty } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stage 'BUILD-INFO.json') -Encoding UTF8
 
     & javac --release 11 -encoding UTF-8 -cp $jar -d (Join-Path $stage 'backend') backend\HwpText.java
     if ($LASTEXITCODE -ne 0) { throw 'HwpText.java compile failed.' }

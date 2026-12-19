@@ -1,5 +1,6 @@
 import type { Candidate } from './types';
 import type { MaskChoice, MaskChoices } from './masking';
+import type {ConnectionState} from './fileConnections';
 export type Box=[number,number,number,number];
 export type PageCharacter=[number,number,number,number,number,number];
 export type PageTextRange={part:string;page:number;characters:PageCharacter[]};
@@ -14,5 +15,5 @@ export type ExportResult={filename:string;candidates:FileCandidate[];parts:FileP
 export type DocumentJob={id:string;name:string;state:string;progress:string;revision:string;error?:string|null;
   manifest:null|{parts:FilePart[];assets:FileAsset[];warnings:string[];blockers:string[];coverage:string[];kind:string;outputSuffix:string;tableSize?:TableSize|null;calculation:null|{count:number;at:string;method:string}};
   candidates:FileCandidate[];exportResult:ExportResult|null};
-export type FileSelection={choices:MaskChoices;initialChoices:MaskChoices;lastAutoChoices:MaskChoices;beforeAutoChoices:MaskChoices;lastBulkChoices:MaskChoices;regions:Region[];textEdits:Record<string,string>;selected:string[];focus:string|null;page:number;previewPage:number;asset:string;filter:string;search:string;verified:boolean;exportDirty:boolean;showOutput:boolean;draftView:'original'|'applied';view:'text'|'images'|'sheet'|'pages'|'content';sheet:string;gridRow:number;gridColumn:number;saved:boolean};
+export type FileSelection={connections?:ConnectionState;choices:MaskChoices;initialChoices:MaskChoices;lastAutoChoices:MaskChoices;beforeAutoChoices:MaskChoices;lastBulkChoices:MaskChoices;regions:Region[];textEdits:Record<string,string>;selected:string[];focus:string|null;page:number;previewPage:number;asset:string;filter:string;search:string;verified:boolean;exportDirty:boolean;showOutput:boolean;draftView:'original'|'applied';view:'text'|'images'|'sheet'|'pages'|'content';sheet:string;gridRow:number;gridColumn:number;saved:boolean};
 export const EMPTY_SELECTION:FileSelection={choices:{},initialChoices:{},lastAutoChoices:{},beforeAutoChoices:{},lastBulkChoices:{},regions:[],textEdits:{},selected:[],focus:null,page:0,previewPage:0,asset:'',filter:'all',search:'',verified:false,exportDirty:false,showOutput:false,draftView:'original',view:'text',sheet:'',gridRow:0,gridColumn:0,saved:false};

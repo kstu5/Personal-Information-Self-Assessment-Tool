@@ -9,7 +9,8 @@ import {EMPTY_SELECTION} from './documentTypes';
 import {PostFindings,PostKeywordSearch} from './PostReviewTools';
 import {addPostRanges,EMPTY_POST_FILTER,excludePostCandidates,normalizePostRange,POST_STATUSES,postRangeConflict,postStatus,postStatusCounts} from './postReview';
 import type {PostFilter,PostRange} from './postReview';
-import {readSourceRange,showSourceRange,sourceCaret} from './sourceSelection';
+import {beginSourceDrag,readSourceRange,showSourceRange,updateSourceDrag} from './sourceSelection';
+import type {SourceAnchor,SourceRange} from './sourceSelection';
 import {DEFAULT_MANUAL_TYPE,ManualTypeSelect} from './ManualTypeSelect';
 import type {ManualAlias,ManualClassification} from './ManualTypeSelect';
 import './review.css';
@@ -47,7 +48,7 @@ export function PrivacyReview({draft,result,choices,disabled,onChange,onWrite,on
   const initialChoices=useRef(choices);
   const [autoState,setAutoState]=useState({lastAutoChoices:{} as MaskChoices,beforeAutoChoices:{} as MaskChoices});
   const sourceRoot=useRef<HTMLDivElement>(null);
-  const sourceAnchor=useRef<{node:Node;offset:number;x:number;y:number}|null>(null);
+  const sourceAnchor=useRef<SourceAnchor|null>(null);
   const suppressClick=useRef(0);
   const [tip,setTip]=useState<{text:string;left:number;top:number}|null>(null);
   const editor=useRef<HTMLElement>(null);
@@ -230,14 +231,8 @@ export function PrivacyReview({draft,result,choices,disabled,onChange,onWrite,on
     setRangeLabel(c.addedByUser?c.label:'USER_DEFINED');
     locateRange(c);setRangeTarget(c);setMessage('원문의 글자를 다시 드래그해 원하는 범위로 조정한 뒤 추가하세요.');
   }
-  function extendSource(root:HTMLElement,x:number,y:number){
-    const anchor=sourceAnchor.current;
-    if(!anchor||Math.hypot(x-anchor.x,y-anchor.y)<4)return;
-    const end=sourceCaret(root,x,y);if(end)window.getSelection()?.setBaseAndExtent(anchor.node,anchor.offset,end.startContainer,end.startOffset);
-  }
-  function selectSource(root:HTMLElement){
+  function selectSource(range:SourceRange|null){
     if(disabled||display!=='original')return;
-    const range=readSourceRange(root,window.getSelection());
     if(!range||!['title','body'].includes(range.part))return;
     const next=normalizePostRange(draft,{source:range.part as 'title'|'body',start:range.start,end:range.end});
     if(!next)return;
@@ -334,10 +329,24 @@ export function PrivacyReview({draft,result,choices,disabled,onChange,onWrite,on
       </div>
       <p className="rv-source-hint">{display==='original'?'후보를 클릭하거나 글자를 드래그해 범위를 지정하세요. 추가 후에도 원본에서 계속 선택할 수 있습니다.':<>적용 미리보기입니다. 새 내용을 추가하려면 <button onClick={beginAdd}>원본에서 계속 추가</button>를 누르세요.</>}</p>
       <div ref={sourceRoot} data-display={display} className={`post-inner rv-source ${display==='original'?'selectable':''}`}
-        onPointerDown={e=>{sourceAnchor.current=null;suppressClick.current=0;if(disabled||display!=='original'||e.button!==0)return;const caret=sourceCaret(e.currentTarget,e.clientX,e.clientY);if(caret){e.preventDefault();sourceAnchor.current={node:caret.startContainer,offset:caret.startOffset,x:e.clientX,y:e.clientY};window.getSelection()?.removeAllRanges();}}}
-        onPointerMove={e=>{if(e.buttons!==1){sourceAnchor.current=null;return;}extendSource(e.currentTarget,e.clientX,e.clientY);}}
-        onPointerUp={e=>{extendSource(e.currentTarget,e.clientX,e.clientY);sourceAnchor.current=null;selectSource(e.currentTarget);}}
-        onPointerCancel={()=>{sourceAnchor.current=null;}} onKeyUp={e=>{if(e.shiftKey)selectSource(e.currentTarget);}}>
+        onPointerDown={e=>{
+          if(!e.isPrimary)return;
+          sourceAnchor.current=null;suppressClick.current=0;
+          if(disabled||display!=='original')return;
+          sourceAnchor.current=beginSourceDrag(e.currentTarget,e.nativeEvent);
+          if(sourceAnchor.current)setSourceRange(null);
+        }}
+        onPointerMove={e=>{
+          const anchor=sourceAnchor.current;
+          if(anchor&&(e.buttons&1))updateSourceDrag(e.currentTarget,anchor,e.nativeEvent);
+        }}
+        onPointerUp={e=>{
+          const anchor=sourceAnchor.current;
+          if(!anchor||e.pointerId!==anchor.pointerId)return;
+          sourceAnchor.current=null;selectSource(updateSourceDrag(e.currentTarget,anchor,e.nativeEvent));
+        }}
+        onPointerCancel={()=>{if(sourceAnchor.current)window.getSelection()?.removeAllRanges();sourceAnchor.current=null;}}
+        onKeyUp={e=>{if(e.shiftKey)selectSource(readSourceRange(e.currentTarget,window.getSelection()));}}>
         <h2 data-source-part="title" data-source-selectable={display==='original'}>{draft.title?marked(draft.title,'title'):display==='result'?'제목 없음':null}</h2>
         <div className="post-body" data-source-part="body" data-source-selectable={display==='original'}>{marked(draft.body,'body')}</div></div>
       <div className="rv-legend"><span><i className="rv-legend-unset"/>미설정 후보</span><span><i className="rv-legend-assigned"/>✓ 처리 지정</span><span><i className="rv-legend-kept"/>원문 유지</span><span>{display==='original'?'위험도는 강조 색으로 구분합니다.':'원문에서 위험도 색을 확인할 수 있습니다.'}</span></div>

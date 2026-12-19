@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import { api, boot } from './api';
 import { candidateSummary, MODE_NAMES, RISKS, partialMask } from './masking';
@@ -14,13 +14,15 @@ import {OfficePreview,CandidateOverlay} from './OfficePreview';
 import {PageNavigation} from './PageNavigation';
 import {FileProgress,fileProgressStatus} from './FileProgress';
 import {bulkChoicesToUndo,bulkMaskTargets,draftChunks,draftStatus,fileReplacement as replacement} from './documentDraft';
-import {readSourceRange,rangeConflict,sourceCaret,showSourceRange} from './sourceSelection';
-import type {SourceRange} from './sourceSelection';
+import {beginSourceDrag,rangeConflict,showSourceRange,updateSourceDrag,wholeSourceRange} from './sourceSelection';
+import type {SourceAnchor,SourceRange} from './sourceSelection';
 import {previewView,readingParts,contentPage} from './filePreview';
 import {revealFileEditor} from './fileEditor';
 import {createFileDropHandlers} from './fileDrop';
 import {pickInspectionFiles} from './filePicker';
 import {ManualTypeSelect} from './ManualTypeSelect';
+import {FileConnections} from './FileConnectionEditor';
+import {connectionDecoration} from './fileConnections';
 import './file-review.css';
 import './document-preview.css';
 
@@ -34,7 +36,7 @@ async function binary(path:string,options:RequestInit={}) {
   return r;
 }
 
-function ImageReview({job,asset,regions,onRegion,onOriginal,output,selectedBoxes,locked,candidates,selection,onSelect,onRange}:{job:DocumentJob;asset:FileAsset;regions:Region[];onRegion:(box:Box)=>void;onOriginal:()=>void;output:boolean;selectedBoxes:Box[];locked:boolean;candidates:FileCandidate[];selection:FileSelection;onSelect:(c:FileCandidate)=>void;onRange:(range:SourceRange)=>void}) {
+function ImageReview({job,asset,regions,onRegion,onOriginal,output,selectedBoxes,locked,candidates,selection,onSelect,onRange,activeRange}:{job:DocumentJob;asset:FileAsset;regions:Region[];onRegion:(box:Box)=>void;onOriginal:()=>void;output:boolean;selectedBoxes:Box[];locked:boolean;candidates:FileCandidate[];selection:FileSelection;onSelect:(c:FileCandidate)=>void;onRange:(range:SourceRange|null)=>void;activeRange:SourceRange|null}) {
   const [url,setUrl]=useState(''),[error,setError]=useState(''),[drag,setDrag]=useState<Box|null>(null);
   const [warnings,setWarnings]=useState<{box:Box;message:string}[]>([]);
   const [loading,setLoading]=useState(true);
@@ -42,6 +44,8 @@ function ImageReview({job,asset,regions,onRegion,onOriginal,output,selectedBoxes
   const [pending,setPending]=useState<Box|null>(null);
   const resizing=useRef<{corner:number;box:Box}|null>(null);
   const start=useRef<[number,number]|null>(null);
+  const sourceParts=useMemo(()=>job.manifest?.parts.filter(p=>p.asset===asset.id)||[],[job.manifest?.parts,asset.id]);
+  const sourceRanges=useMemo(()=>sourceParts.flatMap(p=>p.characters?[{part:p.id,page:0,characters:p.characters}]:[]),[sourceParts]);
   const applied=!output&&selection.draftView==='applied';
   const natural=['.png','.jpg','.jpeg'].includes(job.manifest?.kind||'');
   const draftKey=natural&&applied?JSON.stringify([selection.choices,regions]):'';
@@ -95,7 +99,7 @@ function ImageReview({job,asset,regions,onRegion,onOriginal,output,selectedBoxes
       onPointerUp={e=>{if(resizing.current){resizing.current=null;return;}if(output||locked||!drawing){start.current=null;setDrag(null);return;}if(!start.current)return;const p=point(e),s=start.current;const b:Box=[Math.min(s[0],p[0]),Math.min(s[1],p[1]),Math.max(s[0],p[0]),Math.max(s[1],p[1])];start.current=null;setDrag(null);if(b[2]-b[0]>2&&b[3]-b[1]>2)setPending(b);}}
       onPointerCancel={()=>{start.current=null;resizing.current=null;setDrag(null);}}>
       {url&&<img src={url} alt={`${asset.location} ${loading?'갱신 전 미리보기':error&&natural&&applied?'수정 실패 · 원본':output?'수정 사본':applied?'적용 미리보기':'원본 사본'}`} draggable={false}/>}
-      <PageTextSelection asset={asset} parts={(job.manifest?.parts||[]).filter(p=>p.asset===asset.id)} ranges={(job.manifest?.parts||[]).filter(p=>p.asset===asset.id&&p.characters).map(p=>({part:p.id,page:0,characters:p.characters!}))} enabled={!!url&&!loading&&!output&&!applied&&!drawing&&!locked} onRange={onRange} resetKey={`${job.id}:${job.revision}:${asset.id}`}/>
+      <PageTextSelection asset={asset} parts={sourceParts} ranges={sourceRanges} enabled={!!url&&!loading&&!output&&!applied&&!drawing&&!locked} onRange={onRange} activeRange={activeRange} resetKey={`${job.id}:${job.revision}:${asset.id}`}/>
       {url&&!drawing&&(!(applied||output)||markers)&&<CandidateOverlay asset={asset} candidates={candidates.filter(c=>c.asset===asset.id)} selection={selection} boxes={c=>({boxes:c.maskBoxes?.full||c.boxes||[]})} onSelect={onSelect}/>}
       {applied&&!natural&&selectedBoxes.map((b,i)=>rectangle(b,`candidate-${i}`,'opaque'))}
       {!output&&!(applied&&natural)&&regions.filter(r=>r.asset===asset.id).map((r,i)=>rectangle(r.box,`manual-${i}`,applied?'opaque':'region-outline'))}
@@ -110,8 +114,8 @@ function ImageReview({job,asset,regions,onRegion,onOriginal,output,selectedBoxes
 function Highlight({part,candidates,selection,onSelect,output=false}:{part:FilePart;candidates:FileCandidate[];selection:FileSelection;onSelect:(c:FileCandidate)=>void;output?:boolean}) {
   return <div className="file-part-text" data-source-part={part.id} data-source-selectable={!output&&selection.draftView==='original'&&!(part.id in selection.textEdits)}>{draftChunks(part,candidates,selection,!output&&selection.draftView==='applied').map((chunk,i)=>{
     const c=chunk.candidate;if(!c)return chunk.text;
-    const assigned=!output&&draftStatus(c,selection)!=='unset';
-    return <mark key={`${c.id}:${i}`} role="button" tabIndex={0} aria-label={`${c.labelName} ${c.text} 편집`} className={`file-highlight risk-${c.risk} ${selection.focus===c.id?'focused':''} ${assigned?'has-draft-choice':''}`} title={`${riskName(c.risk)} · ${c.labelName} · ${c.location}`} onClick={()=>onSelect(c)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect(c);}}}>{chunk.text}</mark>;
+    const assigned=!output&&draftStatus(c,selection)!=='unset',decoration=connectionDecoration(c,selection,output);
+    return <mark key={`${c.id}:${i}`} role="button" tabIndex={0} aria-label={`${c.labelName} ${c.text} 편집`} className={`file-highlight risk-${c.risk}${decoration.className} ${selection.focus===c.id?'focused':''} ${assigned?'has-draft-choice':''}`} title={`${riskName(c.risk)} · ${c.labelName} · ${c.location}${decoration.title}`} onClick={()=>onSelect(c)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect(c);}}}>{chunk.text}</mark>;
   })}</div>;
 }
 
@@ -142,7 +146,7 @@ export function FileReview({active,onWorkChange}:{active:boolean;onWorkChange:(w
   const [bulkPanelFor,setBulkPanelFor]=useState('');
   const [keywordAdding,setKeywordAdding]=useState('');
   const mutationLock=useRef(false),sourceDrag=useRef(false);
-  const sourceAnchor=useRef<{node:Node;offset:number;x:number;y:number}|null>(null);
+  const sourceAnchor=useRef<SourceAnchor|null>(null);
   const [sourceRange,setSourceRange]=useState<(SourceRange&{job:string;revision:string;replaceId?:string})|null>(null);
   const [rangeTarget,setRangeTarget]=useState<{job:string;id:string;part:string}|null>(null);
   const [rangeText,setRangeText]=useState('');
@@ -234,7 +238,7 @@ export function FileReview({active,onWorkChange}:{active:boolean;onWorkChange:(w
     }catch(e){setError(message(e));}finally{uploadLock.current=false;setUploading(false);if(input.current)input.current.value='';}
   }
   async function remove(){if(!removeId)return;try{await api('documents/remove',{id:removeId});setJobs(old=>old.filter(j=>j.id!==removeId));if(id===removeId)setId(jobs.find(j=>j.id!==removeId)?.id||'');setStates(old=>{const n={...old};delete n[removeId];return n;});}catch(e){setError(message(e));}finally{setRemoveId('');}}
-  function choose(c:FileCandidate,editor=false){const part=job?.manifest?.parts.find(p=>p.id===c.part),link=previews[`${id}:source`]?.links[c.id];const view=c.asset?'images':part?.sheet?'sheet':part?.flow?'content':c.part in s.textEdits?'text':link?.hits.length?'pages':'text';selectState({focus:c.id,showOutput:false,view,previewPage:link?.hits[0]?.page||0,asset:c.asset||s.asset,sheet:part?.sheet||s.sheet,gridRow:Math.floor(((part?.row||1)-1)/30),gridColumn:Math.floor(((part?.column||1)-1)/10),page:view==='content'?contentPage(job?.manifest?.parts||[],c.part):Math.floor((job?.manifest?.parts.findIndex(p=>p.id===c.part)||0)/25)});requestAnimationFrame(()=>{const custom=editor||s.choices[c.id]?.mode==='custom';if(custom||window.matchMedia('(max-width:800px)').matches)revealFileEditor(document.getElementById('file-choice-editor'),custom);else if(view==='text'||view==='content')document.getElementById(`file-part-${c.part}`)?.scrollIntoView({block:'nearest',behavior:'smooth'});});}
+  function choose(c:FileCandidate,editor=false){const part=job?.manifest?.parts.find(p=>p.id===c.part),link=previews[`${id}:source`]?.links[c.id];const view=c.asset?'images':part?.sheet?'sheet':part?.flow?'content':c.part in s.textEdits?'text':link?.hits.length?'pages':'text';selectState({focus:c.id,showOutput:false,view,previewPage:link?.hits[0]?.page||0,asset:c.asset||s.asset,sheet:part?.sheet||s.sheet,gridRow:Math.floor(((part?.row||1)-1)/30),gridColumn:Math.floor(((part?.column||1)-1)/10),page:view==='content'?contentPage(job?.manifest?.parts||[],c.part):Math.floor((job?.manifest?.parts.findIndex(p=>p.id===c.part)||0)/25)});requestAnimationFrame(()=>{const custom=editor;if(custom||window.matchMedia('(max-width:800px)').matches)revealFileEditor(document.getElementById('file-choice-editor'),custom);else if(view==='text'||view==='content')document.getElementById(`file-part-${c.part}`)?.scrollIntoView({block:'nearest',behavior:'smooth'});});}
   function chooseShown(c:FileCandidate,editor=false){
     if(!s.showOutput){choose(c,editor);return;}
     const part=job?.exportResult?.parts.find(p=>p.id===c.part),link=previews[`${id}:${job?.exportResult?.sha256}`]?.links[c.id];
@@ -262,31 +266,19 @@ export function FileReview({active,onWorkChange}:{active:boolean;onWorkChange:(w
     catch(e){setError(message(e));}finally{mutationLock.current=false;setKeywordAdding('');}
   }
   function chooseInDocument(c:FileCandidate){
-    if(sourceDrag.current)return;
     setSourceRange(null);setRangeTarget(null);selectState({focus:c.id});
-    if(window.matchMedia('(max-width:800px)').matches)requestAnimationFrame(()=>revealFileEditor(document.getElementById('file-choice-editor'),false));
+    if(window.matchMedia('(max-width:800px)').matches)requestAnimationFrame(()=>revealFileEditor(document.getElementById('file-connections'),false));
   }
-  function selectSource(root:HTMLElement){
-    const range=readSourceRange(root,window.getSelection());
-    if(!range)return;
-    selectPageRange(range);
-  }
-  function selectPageRange(range:SourceRange){
+  function selectPageRange(raw:SourceRange|null){
     if(!job||reviewLocked||s.showOutput||s.draftView!=='original')return;
-    sourceDrag.current=true;setTimeout(()=>{sourceDrag.current=false;},0);
-    const part=job.manifest?.parts.find(p=>p.id===range.part);if(!part||!part.text.slice(range.start,range.end).trim())return;
+    if(!raw){setSourceRange(null);return;}
+    const part=job.manifest?.parts.find(p=>p.id===raw.part);
+    const range=part&&!(part.id in s.textEdits)?wholeSourceRange(part.text,raw):null;
+    if(!part||!range){setSourceRange(null);return;}
     const target=rangeTarget?.job===job.id?rangeTarget:null;
-    if(target&&target.part!==range.part){setError('범위를 변경할 후보와 같은 문단·셀에서 선택하세요.');return;}
+    if(target&&target.part!==range.part){setSourceRange(null);setError('범위를 변경할 후보와 같은 문단·셀에서 선택하세요.');return;}
     setError('');setSourceRange({...range,job:job.id,revision:job.revision,replaceId:target?.id});setRangeText(part.text.slice(range.start,range.end));selectState({focus:null});
     if(window.matchMedia('(max-width:800px)').matches)requestAnimationFrame(()=>document.getElementById('source-range-editor')?.scrollIntoView({block:'center',behavior:'smooth'}));
-  }
-  function extendSource(root:HTMLElement,x:number,y:number){
-    const anchor=sourceAnchor.current;
-    if(!anchor||Math.hypot(x-anchor.x,y-anchor.y)<4)return;
-    const end=sourceCaret(root,x,y);if(!end)return;
-    // Some browsers lose native selection across focusable inline highlights.
-    // Keep the same DOM text range without inserting or rewriting source text.
-    window.getSelection()?.setBaseAndExtent(anchor.node,anchor.offset,end.startContainer,end.startOffset);
   }
   function adjustRange(c:FileCandidate){
     setRangeLabel(c.addedByUser?c.label:'USER_DEFINED');
@@ -310,7 +302,7 @@ export function FileReview({active,onWorkChange}:{active:boolean;onWorkChange:(w
   }
   async function addSourceRange(mode?:'partial'|'full'|'custom'){
     const range=sourceRange;
-    if(!job||reviewLocked||mode&&locked||mutationLock.current||!range||range.job!==id||range.revision!==job.revision||range.part in s.textEdits)return;
+    if(!job||reviewLocked||s.showOutput||s.draftView!=='original'||mode&&locked||mutationLock.current||!range||range.job!==id||range.revision!==job.revision||range.part in s.textEdits)return;
     mutationLock.current=true;setKeywordAdding(job.id);setError('');
     try{
       const next=await api<DocumentJob>('documents/add-range',{id:job.id,revision:range.revision,part:range.part,start:range.start,end:range.end,replaceId:range.replaceId??null,label:rangeLabel});
@@ -350,7 +342,7 @@ export function FileReview({active,onWorkChange}:{active:boolean;onWorkChange:(w
   const shownCandidates=s.showOutput&&exported?exported.candidates:reviewCandidates;
   const findingCandidates=s.showOutput&&exported?exported.candidates:all;
   const shownSelection=s.showOutput?{...s,choices:{},textEdits:{},selected:[]}:s;
-  const range=sourceRange?.job===id&&sourceRange.revision===job?.revision?sourceRange:null;
+  const range=!s.showOutput&&s.draftView==='original'&&sourceRange?.job===id&&sourceRange.revision===job?.revision?sourceRange:null;
   const rangePart=range?m?.parts.find(p=>p.id===range.part):null;
   const rangeOverlap=!!range&&rangeConflict(range,all,range.replaceId);
   const rangeBlocked=rangeOverlap||!!range&&range.part in s.textEdits;
@@ -374,7 +366,10 @@ export function FileReview({active,onWorkChange}:{active:boolean;onWorkChange:(w
     setBulkPanelFor('');
     appliedPreviewButton.current?.focus({preventScroll:true});
   }
-  function compare(view:FileSelection['draftView']){selectState({draftView:view,...(view==='applied'&&s.view==='pages'&&Object.keys(s.textEdits).length?{view:'text' as const}:{})});}
+  function compare(view:FileSelection['draftView']){
+    if(view!==s.draftView){setSourceRange(null);setRangeTarget(null);window.getSelection()?.removeAllRanges();}
+    selectState({draftView:view,...(view==='applied'&&s.view==='pages'&&Object.keys(s.textEdits).length?{view:'text' as const}:{})});
+  }
   const shownAssets=s.showOutput&&exported?exported.assets:m?.assets||[];
   const asset=shownAssets.find(a=>a.id===s.asset)||shownAssets[0];
   const totalPages=Math.max(1,Math.ceil(shownParts.length/25)),page=Math.min(s.page,totalPages-1);
@@ -407,7 +402,34 @@ export function FileReview({active,onWorkChange}:{active:boolean;onWorkChange:(w
         <FileKeywordSearch key={job.id} job={job} selection={s} locked={reviewLocked} onLocate={locateKeyword} onAdd={addKeywords}/>
       </section>}
       <FileFindings overview="only" output={s.showOutput} candidates={findingCandidates} selection={shownSelection} locked={locked||s.showOutput} onState={selectState} onSelect={chooseShown} onApply={apply} onExclude={exclude} formatReplacement={replacement}/>
-      <div className="file-review-columns"><div className="file-document-pane" onPointerDown={e=>{sourceAnchor.current=null;if(e.button!==0||reviewLocked||s.showOutput||s.draftView!=='original')return;const caret=sourceCaret(e.currentTarget,e.clientX,e.clientY);if(caret){e.preventDefault();sourceAnchor.current={node:caret.startContainer,offset:caret.startOffset,x:e.clientX,y:e.clientY};window.getSelection()?.removeAllRanges();}}} onPointerMove={e=>{if(e.buttons!==1){sourceAnchor.current=null;return;}extendSource(e.currentTarget,e.clientX,e.clientY);}} onPointerUp={e=>{extendSource(e.currentTarget,e.clientX,e.clientY);sourceAnchor.current=null;selectSource(e.currentTarget);}} onPointerCancel={()=>{sourceAnchor.current=null;}}>
+      <div className="file-review-columns"><div className="file-document-pane"
+        onPointerDownCapture={()=>{sourceDrag.current=false;}}
+        onPointerDown={e=>{
+          if(!e.isPrimary)return;
+          sourceAnchor.current=null;
+          if(reviewLocked||s.showOutput||s.draftView!=='original')return;
+          sourceAnchor.current=beginSourceDrag(e.currentTarget,e.nativeEvent);
+          if(sourceAnchor.current)setSourceRange(null);
+        }}
+        onPointerMove={e=>{
+          const anchor=sourceAnchor.current;
+          if(!anchor||e.pointerId!==anchor.pointerId||!(e.buttons&1))return;
+          const range=updateSourceDrag(e.currentTarget,anchor,e.nativeEvent);
+          if((range||Math.hypot(e.clientX-anchor.x,e.clientY-anchor.y)>=4)&&!e.currentTarget.hasPointerCapture(e.pointerId)){
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }
+        }}
+        onPointerUp={e=>{
+          const anchor=sourceAnchor.current;
+          if(!anchor||e.pointerId!==anchor.pointerId)return;
+          sourceAnchor.current=null;
+          const range=updateSourceDrag(e.currentTarget,anchor,e.nativeEvent);
+          sourceDrag.current=!!range||e.currentTarget.hasPointerCapture(e.pointerId);
+          if(range)selectPageRange(range);
+        }}
+        onPointerCancel={()=>{if(sourceAnchor.current)window.getSelection()?.removeAllRanges();sourceAnchor.current=null;}}
+        onLostPointerCapture={()=>{if(sourceAnchor.current)window.getSelection()?.removeAllRanges();sourceAnchor.current=null;}}
+        onClickCapture={e=>{if(e.detail&&sourceDrag.current){sourceDrag.current=false;e.stopPropagation();e.preventDefault();}}}>
       <div className="document-preview-head"><h3>{s.showOutput?'수정 사본 확인':'문서 화면'}</h3><div className="segmented">{['.docx','.pptx'].includes(m.kind)&&<button aria-pressed={s.view==='pages'} onClick={()=>selectState({view:'pages'})}>문서 · 페이지</button>}{['.txt','.hwpx','.hwp'].includes(m.kind)&&<button aria-pressed={s.view==='content'} onClick={()=>selectState({view:'content',page:focus?contentPage(shownParts,focus.part):0})}>내용 미리보기</button>}{['.xlsx','.csv','.tsv'].includes(m.kind)&&<button aria-pressed={s.view==='sheet'} onClick={()=>selectState({view:'sheet'})}>{m.kind==='.xlsx'?'시트 · 셀':'표 · 셀'}</button>}<button aria-pressed={s.view==='text'} onClick={()=>selectState({view:'text'})}>텍스트 · 위치</button><button aria-pressed={s.view==='images'} disabled={!shownAssets.length} onClick={()=>selectState({view:'images'})}>이미지 · 페이지 {shownAssets.length}</button></div></div>
       {!s.showOutput&&<div className="draft-compare">
         <div className="draft-view-toggle" role="group" aria-label="원본과 적용 미리보기 전환">
@@ -442,10 +464,10 @@ export function FileReview({active,onWorkChange}:{active:boolean;onWorkChange:(w
       </div>}
       {s.view==='text'&&['.docx','.hwpx','.pptx','.hwp'].includes(m.kind)&&<p className="preview-mode-note">문서에서 읽은 글자와 위치를 보여줍니다. 원래 페이지 배치와 서식은 표시하지 않습니다. 내장 이미지는 이미지 · 페이지 탭에서 확인하세요.</p>}
       {s.showOutput&&<div className="output-banner">재검사에서 {exported?.candidates.length}개 후보가 남았습니다. 유지한 정보·부분 가림·오탐이 포함될 수 있어요.<button onClick={()=>selectState({showOutput:false})}>가림 선택으로 돌아가기</button></div>}
-      {s.view==='pages'?<OfficePreview job={job} onRange={selectPageRange} locked={reviewLocked} output={s.showOutput} selection={shownSelection} candidates={shownCandidates} onState={selectState} onSelect={chooseInDocument} onReady={p=>setPreviews(old=>({...old,[`${id}:${s.showOutput?exported?.sha256:'source'}`]:p}))} onText={()=>selectState({view:'text',page:focus?Math.floor(shownParts.findIndex(p=>p.id===focus.part)/25):0})}/>:s.view==='content'?<ContentReview job={job} parts={shownParts} candidates={shownCandidates} selection={shownSelection} output={s.showOutput} onChange={selectState} onSelect={chooseInDocument} onText={()=>selectState({view:'text',page:focus?Math.floor(shownParts.findIndex(p=>p.id===focus.part)/25):0})}/>:s.view==='sheet'?<SheetReview kind={m.kind} size={s.showOutput?exported?.tableSize:m.tableSize} parts={shownParts} candidates={shownCandidates} selection={s} onChange={selectState} onSelect={chooseInDocument} onEdit={p=>setPartEdit({id:p.id,text:s.textEdits[p.id]??p.text})} output={s.showOutput} locked={locked||!!m.blockers.length}/>:s.view==='text'?<section className="document-preview" aria-label={s.showOutput?'수정 사본 텍스트':'문서 텍스트'}>
+      {s.view==='pages'?<OfficePreview job={job} onRange={selectPageRange} activeRange={range} locked={reviewLocked} output={s.showOutput} selection={shownSelection} candidates={shownCandidates} onState={selectState} onSelect={chooseInDocument} onReady={p=>setPreviews(old=>({...old,[`${id}:${s.showOutput?exported?.sha256:'source'}`]:p}))} onText={()=>selectState({view:'text',page:focus?Math.floor(shownParts.findIndex(p=>p.id===focus.part)/25):0})}/>:s.view==='content'?<ContentReview job={job} parts={shownParts} candidates={shownCandidates} selection={shownSelection} output={s.showOutput} onChange={selectState} onSelect={chooseInDocument} onText={()=>selectState({view:'text',page:focus?Math.floor(shownParts.findIndex(p=>p.id===focus.part)/25):0})}/>:s.view==='sheet'?<SheetReview kind={m.kind} size={s.showOutput?exported?.tableSize:m.tableSize} parts={shownParts} candidates={shownCandidates} selection={s} onChange={selectState} onSelect={chooseInDocument} onEdit={p=>setPartEdit({id:p.id,text:s.textEdits[p.id]??p.text})} output={s.showOutput} locked={locked||!!m.blockers.length}/>:s.view==='text'?<section className="document-preview" aria-label={s.showOutput?'수정 사본 텍스트':'문서 텍스트'}>
         {!shownParts.length?<p>읽을 수 있는 텍스트가 없습니다. 이미지·페이지 탭에서 직접 확인하세요.</p>:shownParts.slice(page*25,(page+1)*25).map(p=><article key={p.id} id={`file-part-${p.id}`}><h4>{p.location}{!s.showOutput&&!p.asset&&<button disabled={locked||p.editable===false||!!m.blockers.length} onClick={()=>setPartEdit({id:p.id,text:s.textEdits[p.id]??p.text})}>이 영역 직접 수정</button>}{!s.showOutput&&p.id in s.textEdits&&<button disabled={locked} onClick={()=>{const next={...s.textEdits};delete next[p.id];changed({textEdits:next});}}>직접 수정 취소</button>}{p.asset&&<button onClick={()=>selectState({view:'images',asset:p.asset!})}>이미지에서 보기 ↗</button>}</h4><Highlight part={p} candidates={shownCandidates} selection={shownSelection} output={s.showOutput} onSelect={chooseInDocument}/></article>)}
         <div className="preview-pagination"><button disabled={page===0} onClick={()=>selectState({page:page-1})}>이전</button><span>{page+1} / {totalPages} · 전체 {shownParts.length}개 영역</span><button disabled={page+1>=totalPages} onClick={()=>selectState({page:page+1})}>다음</button></div>
-      </section>:<section className="document-preview"><div className="office-preview-toolbar"><strong>{m.kind==='.pdf'?'PDF 페이지':'이미지'}</strong><PageNavigation page={Math.max(0,shownAssets.findIndex(a=>a.id===asset?.id))} labels={shownAssets.map(a=>a.location)} noun={m.kind==='.pdf'?'페이지':'이미지'} onChange={index=>selectState({asset:shownAssets[index].id})}/></div>{asset&&<ImageReview onRange={selectPageRange} candidates={shownCandidates} selection={shownSelection} onSelect={chooseInDocument} key={`${id}-${asset.id}-${s.showOutput}`} job={job} asset={asset} regions={s.regions} selectedBoxes={changingBoxes} locked={locked} output={s.showOutput} onOriginal={()=>selectState({draftView:'original'})} onRegion={box=>changed({regions:[...s.regions,{asset:asset.id,box}]})}/>}
+      </section>:<section className="document-preview"><div className="office-preview-toolbar"><strong>{m.kind==='.pdf'?'PDF 페이지':'이미지'}</strong><PageNavigation page={Math.max(0,shownAssets.findIndex(a=>a.id===asset?.id))} labels={shownAssets.map(a=>a.location)} noun={m.kind==='.pdf'?'페이지':'이미지'} onChange={index=>selectState({asset:shownAssets[index].id})}/></div>{asset&&<ImageReview onRange={selectPageRange} activeRange={range} candidates={shownCandidates} selection={shownSelection} onSelect={chooseInDocument} key={`${id}-${asset.id}-${s.showOutput}`} job={job} asset={asset} regions={s.regions} selectedBoxes={changingBoxes} locked={locked} output={s.showOutput} onOriginal={()=>{compare('original');setSourceRange(null);setRangeTarget(null);}} onRegion={box=>changed({regions:[...s.regions,{asset:asset.id,box}]})}/>}
       {!s.showOutput&&s.regions.length>0&&<div className="manual-regions"><strong>직접 지정한 영역</strong>{s.regions.map((r,i)=><span key={i}>{m.assets.find(a=>a.id===r.asset)?.location} · {i+1}번<button disabled={locked} onClick={()=>changed({regions:s.regions.filter((_,n)=>n!==i)})} aria-label={`직접 지정 ${i+1}번 취소`}>취소</button></span>)}</div>}</section>}
       </div><aside className="file-controls" aria-label="개인정보 선택과 처리">
       {!s.showOutput&&range&&rangePart&&<section className="source-range-editor" id="source-range-editor" aria-label="선택한 원문 범위">
@@ -462,7 +484,8 @@ export function FileReview({active,onWorkChange}:{active:boolean;onWorkChange:(w
           <button disabled={locked||rangeBlocked||rangePart.editable===false||!!rangePart.asset&&!['.png','.jpg','.jpeg'].includes(m.kind)} onClick={()=>void addSourceRange('custom')}>직접 수정</button>
         </div>
       </section>}
-      {!s.showOutput&&focus&&<section className="file-choice-editor" id="file-choice-editor" aria-label="선택한 개인정보 처리">
+      {!s.showOutput&&<FileConnections key={id} job={job} selection={s} focus={focus} locked={locked||reviewLocked} onState={selectState} onChange={patch=>changed({...patch,draftView:'original'})} onLocate={c=>{choose(c);selectState({draftView:'original',filter:'all',search:''});}} onExclude={ids=>void exclude(ids)}/>}
+      {!s.showOutput&&focus&&<details className="file-advanced-editor" open={s.choices[focus.id]?.mode==='custom' && (s.choices[focus.id] as {source?:string}).source!=='pseudonym'}><summary>직접 수정 · 사용자 유형 · 범위 설정</summary><section className="file-choice-editor"  id="file-choice-editor" aria-label="선택한 개인정보 처리">
         <div><span className={`risk-${focus.risk}`}>{riskName(focus.risk)} · {focus.labelName}</span><small>{focus.location}</small><button aria-label="선택 편집 닫기" onClick={()=>selectState({focus:null})}>×</button></div><strong>{focus.text}</strong>
         {focus.addedByUser&&<ManualTypeSelect caption="사용자 추가 유형" value={focus.label} onChange={label=>void setManualType(focus,label)} disabled={reviewLocked||!!keywordAdding}/>}
         {focus.credential&&<p>인증정보 · {focus.credential.provider} · {focus.credential.reason}</p>}
@@ -475,10 +498,10 @@ export function FileReview({active,onWorkChange}:{active:boolean;onWorkChange:(w
         {s.choices[focus.id]&&!(focus.part in s.textEdits)&&<button className="draft-clear-choice" disabled={locked} onClick={()=>clearChoice(focus.id)}>처리 선택 취소</button>}
         <div className="source-range-actions"><button className="secondary" disabled={reviewLocked||focus.part in s.textEdits} onClick={()=>adjustRange(focus)}>글자 범위 변경</button><button disabled={reviewLocked||focus.part in s.textEdits} onClick={()=>void exclude([focus.id])}>검토 목록에서 제외</button></div>
         {focus.asset&&<button className="secondary" disabled={locked} onClick={()=>{changed({choices:{...s.choices,[focus.id]:{mode:'keep'}},focus:null});setNotice('이 항목의 자동 가림을 해제했습니다. 이미지에서 원하는 범위를 드래그해 다시 지정하세요.');document.querySelector('.image-canvas')?.scrollIntoView({block:'center',behavior:'smooth'});}}>가림 범위 직접 다시 지정</button>}
-      </section>}
+      </section></details>}
       <FileFindings overview="hidden" output={s.showOutput} candidates={findingCandidates} selection={shownSelection} locked={locked||s.showOutput} onState={selectState} onSelect={chooseShown} onApply={apply} onExclude={exclude} formatReplacement={replacement}/>
       </aside></div>
-      <div className="file-applied-columns">{(['partial','full','custom'] as const).map(mode=><section key={mode}><h3>{MODE_NAMES[mode]} 적용 목록 <small>{all.filter(c=>s.choices[c.id]?.mode===mode).length}곳</small></h3><div>{all.filter(c=>s.choices[c.id]?.mode===mode).map(c=><article key={c.id}><button onClick={()=>choose(c)}><small>{c.labelName} · {c.location}</small><span>{candidateSummary(c)} → {c.asset&&!c.imageTextEditable?'영역 가림':replacement(c,s.choices[c.id])}</span></button><select aria-label={`${c.text} 적용 변경`} disabled={locked} value={mode} onChange={e=>apply(e.target.value as MaskMode,[c.id])}><option value="partial">부분</option><option value="full">전체</option><option value="custom" disabled={!!c.asset&&!c.imageTextEditable}>수정</option></select><button disabled={locked||!!c.asset&&!c.imageTextEditable} onClick={()=>apply('custom',[c.id])}>편집</button><button disabled={locked} onClick={()=>clearChoice(c.id)}>취소</button></article>)}</div></section>)}</div>
+      <div className="file-applied-columns">{(['partial','full','custom'] as const).map(mode=><section key={mode}><h3>{mode==='custom'?'직접 수정·가명 치환':MODE_NAMES[mode]} 적용 목록 <small>{all.filter(c=>s.choices[c.id]?.mode===mode).length}곳</small></h3><div>{all.filter(c=>s.choices[c.id]?.mode===mode).map(c=><article key={c.id}><button onClick={()=>choose(c)}><small>{c.labelName} · {c.location}</small><span>{candidateSummary(c)} → {c.asset&&!c.imageTextEditable?'영역 가림':replacement(c,s.choices[c.id])}</span></button><select aria-label={`${c.text} 적용 변경`} disabled={locked} value={mode} onChange={e=>apply(e.target.value as MaskMode,[c.id])}><option value="partial">부분</option><option value="full">전체</option><option value="custom" disabled={!!c.asset&&!c.imageTextEditable}>수정</option></select><button disabled={locked||!!c.asset&&!c.imageTextEditable} onClick={()=>apply('custom',[c.id])}>편집</button><button disabled={locked} onClick={()=>clearChoice(c.id)}>취소</button></article>)}</div></section>)}</div>
       <section className="file-export"><div><h3>수정 사본 만들기</h3><p>선택한 위치를 처리한 뒤 새 파일을 다시 열어 검사합니다.<br/>원본에는 덮어쓰지 않으며, 선택하지 않은 정보는 그대로 남습니다.</p></div><button className="primary" disabled={locked||!!m.blockers.length} onClick={()=>void generate()}>{job.state==='exporting'?'사본 처리 중…':'사본 생성 · 재검사'}</button>
       {exported&&!s.exportDirty&&<div className="file-export-result"><strong>재검사 완료 · 남은 후보 {exported.candidates.length}개</strong><p>{exported.filename}</p>{exported.candidates.length>0&&<details className="residual-list"><summary>남은 후보 {exported.candidates.length}개 보기</summary>{exported.candidates.map(c=><button key={c.id} onClick={()=>selectState({showOutput:true,view:c.asset?'images':'text',asset:c.asset||s.asset,page:Math.floor(exported.parts.findIndex(p=>p.id===c.part)/25)})}><span className={`risk-${c.risk}`}>{c.labelName}</span> {c.text} <small>{c.location}</small></button>)}</details>}<button className="secondary" onClick={previewOutput}>실제 사본 확인</button><label><input type="checkbox" checked={s.verified} onChange={e=>selectState({verified:e.target.checked})}/>남은 후보, 이미지 가림 범위, 지원 제한을 확인했습니다.</label><button className="primary" disabled={!s.verified||working} onClick={()=>void save()}>{boot.desktop?'새 파일로 사본 저장':'사본 다운로드'}</button></div>}
       </section><p className="file-footer-note">자동 검사는 오탐과 누락이 있을 수 있습니다. OCR 재검사 0건도 이미지에 개인정보가 없다는 뜻은 아닙니다. 부분 가림은 일부 개인정보를 남깁니다. 사본을 원래 문서 프로그램에서 열어 배치와 내용도 확인해 주세요.</p>

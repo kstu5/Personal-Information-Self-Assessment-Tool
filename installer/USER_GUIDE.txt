@@ -1,4 +1,13 @@
-개인정보 자가진단 도구 0.1.4 사용 안내
+개인정보 자가진단 도구 0.1.5 사용 안내
+
+0.1.5 추가 기능
+파일 검사에서 원문을 선택해 개별 가림과 가명 치환을 지정합니다.
+기본은 한 곳이며 동일한 내용도 함께 변경 체크로 반복 위치를 검토합니다.
+연결 정보는 사용자가 주 정보와 관련 항목을 수동으로 연결하는 선택 기능입니다.
+관련 유형은 아래로 펼쳐 선택하며 주 유형은 제외합니다.
+동명이인 분류와 연결 위치 확인은 원문 검토에만 사용합니다.
+가명과 연결 정보는 익명성을 보장하지 않습니다. 저장 사본을 반드시 확인하세요.
+PDF·내장 이미지의 가명 문구 교체와 대용량 확장은 후속 설계 범위입니다.
 
 설치와 업데이트
 1. 이전 버전에서 필요한 글과 수정 사본을 저장하고 앱을 종료합니다.
@@ -109,4 +118,4 @@ OCR는 저화질·기울기·필기·복잡한 표에서 글자나 위치를 잘
 문제를 전달할 때는 버전·파일 형식·위치·동작을 적고 실제 개인정보·인증정보는 지우세요.
 
 GitHub https://github.com/kstu5/Personal-Information-Self-Assessment-Tool
-Release https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/tag/v0.1.4
+Release https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases

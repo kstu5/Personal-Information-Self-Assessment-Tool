@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {api,boot} from './api';
 import type {Box,DocumentJob,DocumentPreview,FileAsset,FileCandidate,FileSelection} from './documentTypes';
 import {RISKS} from './masking';
@@ -7,13 +7,14 @@ import {draftStatus,fileReplacement} from './documentDraft';
 import {PageNavigation} from './PageNavigation';
 import {PageTextSelection} from './PageTextSelection';
 import type {SourceRange} from './sourceSelection';
+import {connectionDecoration} from './fileConnections';
 
 export function CandidateOverlay({asset,candidates,selection,boxes,onSelect}:{asset:FileAsset;candidates:FileCandidate[];selection:FileSelection;boxes:(c:FileCandidate)=>{boxes:Box[];ambiguous?:boolean};onSelect:(c:FileCandidate)=>void}){
   const search=selection.search.trim().toLocaleLowerCase('ko');
   return <>{candidates.filter(c=>(selection.filter==='all'||selection.filter===c.risk)&&(!search||`${c.text} ${c.labelName} ${c.location}`.toLocaleLowerCase('ko').includes(search))).map(c=>{
-    const hit=boxes(c),status=draftStatus(c,selection),assigned=status!=='unset';return hit.boxes.map((b,i)=><button key={`${c.id}:${i}`} type="button" className={`document-hit risk-${c.risk} ${selection.focus===c.id?'focused':''} ${hit.ambiguous?'uncertain':''} ${assigned?'planned':''} ${status==='keep'?'kept':''}`}
+    const decoration=connectionDecoration(c,selection);const hit=boxes(c),status=draftStatus(c,selection),assigned=status!=='unset';return hit.boxes.map((b,i)=><button key={`${c.id}:${i}`} type="button" className={`document-hit risk-${c.risk}${decoration.className} ${selection.focus===c.id?'focused':''} ${hit.ambiguous?'uncertain':''} ${assigned?'planned':''} ${status==='keep'?'kept':''}`}
       style={{left:`${b[0]/asset.width*100}%`,top:`${b[1]/asset.height*100}%`,width:`${(b[2]-b[0])/asset.width*100}%`,height:`${(b[3]-b[1])/asset.height*100}%`}}
-      aria-label={`${c.labelName} ${c.text} 문서에서 선택`} title={`${RISKS.find(r=>r.key===c.risk)?.name} · ${c.labelName} · ${c.text} · ${status==='unset'?'처리 미설정':status==='text'?'영역 직접 수정':MODE_NAMES[status]+' 지정'}${hit.ambiguous?' · 원문 위치 확인 필요':''}`}
+      aria-label={`${c.labelName} ${c.text} 문서에서 선택`} title={`${RISKS.find(r=>r.key===c.risk)?.name} · ${c.labelName} · ${c.text} · ${status==='unset'?'처리 미설정':status==='text'?'영역 직접 수정':MODE_NAMES[status]+' 지정'}${hit.ambiguous?' · 원문 위치 확인 필요':''}${decoration.title}`}
       onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();onSelect(c);}}>{assigned&&i===0&&<span className="document-hit-check" aria-hidden="true">✓</span>}</button>);
   })}</>;
 }
@@ -29,11 +30,12 @@ function DraftPageLayer({asset,page,preview,candidates,selection}:{asset:FileAss
   })}</div>;
 }
 
-export function OfficePreview({job,output,selection,candidates,onState,onSelect,onReady,onText,onRange,locked}:{job:DocumentJob;output:boolean;selection:FileSelection;candidates:FileCandidate[];onState:(p:Partial<FileSelection>)=>void;onSelect:(c:FileCandidate)=>void;onReady:(p:DocumentPreview)=>void;onText:()=>void;onRange:(range:SourceRange)=>void;locked:boolean}){
+export function OfficePreview({job,output,selection,candidates,onState,onSelect,onReady,onText,onRange,activeRange,locked}:{job:DocumentJob;output:boolean;selection:FileSelection;candidates:FileCandidate[];onState:(p:Partial<FileSelection>)=>void;onSelect:(c:FileCandidate)=>void;onReady:(p:DocumentPreview)=>void;onText:()=>void;onRange:(range:SourceRange|null)=>void;activeRange:SourceRange|null;locked:boolean}){
   const [preview,setPreview]=useState<DocumentPreview|null>(null),[error,setError]=useState(''),[retry,setRetry]=useState(0),[url,setUrl]=useState('');
   const viewportRef=useRef<HTMLDivElement>(null);
   const onReadyRef=useRef(onReady);onReadyRef.current=onReady;
   const version=output?job.exportResult?.sha256:job.revision,enabled=job.state==='ready';
+  const sourceParts=useMemo(()=>job.manifest?.parts.filter(p=>!(p.id in selection.textEdits))||[],[job.manifest?.parts,selection.textEdits]);
   useEffect(()=>{
     const abort=new AbortController();let stopped=false,timer:ReturnType<typeof setTimeout>;
     setPreview(null);setError('');
@@ -67,7 +69,7 @@ export function OfficePreview({job,output,selection,candidates,onState,onSelect,
     {(!enabled||!preview||preview.state==='queued'||preview.state==='rendering')&&!error&&<div className="office-preview-state" role="status"><span className="spinner"/>{enabled?'문서 화면을 준비하고 있습니다. 처음에는 잠시 걸릴 수 있어요.':'작업이 끝나면 문서 화면을 표시합니다.'}</div>}
     {(error||preview?.state==='error')&&<div className="office-preview-state" role="alert"><p>{error||preview?.message}</p><button className="secondary" onClick={onText}>텍스트로 계속 검토</button><button className="secondary" disabled={!enabled} onClick={()=>setRetry(n=>n+1)}>다시 만들기</button></div>}
     {asset&&preview?.state==='ready'&&<>{!!preview.notices?.length&&<div className="office-preview-notices" role="status"><strong>문서 화면 안내</strong>{preview.notices.map(v=><p key={v}>{v}</p>)}</div>}<div className="office-page-viewport" ref={viewportRef}><div className="office-page" style={{aspectRatio:`${asset.width}/${asset.height}`}}>{url?<img src={url} draggable={false} alt={`${job.name} ${asset.location} ${output?'실제 수정 사본':'원본 미리보기'}`}/>:<p role="status">페이지를 읽는 중…</p>}
-      <PageTextSelection asset={asset} page={page} parts={(job.manifest?.parts||[]).filter(p=>!(p.id in selection.textEdits))} ranges={preview.textRanges||[]} enabled={!!url&&!output&&!applied&&!locked} onRange={onRange} resetKey={`${job.id}:${job.revision}`}/>
+      <PageTextSelection asset={asset} page={page} parts={sourceParts} ranges={preview.textRanges||[]} enabled={!!url&&!output&&!applied&&!locked} onRange={onRange} activeRange={activeRange} resetKey={`${job.id}:${job.revision}`}/>
       {url&&applied&&<DraftPageLayer asset={asset} page={page} preview={preview} candidates={candidates} selection={selection}/>}
       {url&&<CandidateOverlay asset={asset} candidates={candidates} selection={selection} boxes={c=>{const link=preview.links[c.id];return {boxes:link?.hits.filter(h=>h.page===page).flatMap(h=>h.boxes)||[],ambiguous:link?.state==='ambiguous'};}} onSelect={onSelect}/>}</div></div>
       <p className="office-preview-note">{output?'저장할 수정 사본을 다시 열어 만든 화면입니다.':applied?'선택한 가림·수정을 원본 위치에 겹쳐 보여주는 간이 미리보기입니다. 긴 문구는 잘려 보이며 줄바꿈·배경·서식은 실제 사본과 다를 수 있습니다. 최종 결과는 사본 생성 후 확인하세요.':'원본 내용입니다. 체크 표시는 처리 방법을 지정한 항목입니다. 적용 미리보기로 전환해 변경 모습을 비교하세요.'} {applied&&outside>0&&<strong>페이지에 표시하지 못한 변경 {outside}개는 텍스트 · 위치에서 확인하세요. </strong>}{focus?.state==='ambiguous'&&<strong>같은 문구가 반복되거나 문단 연결이 불확실합니다. 원문 위치를 함께 확인하세요. </strong>}<button onClick={onText}>화면 밖 정보·원문 위치 확인</button></p>
