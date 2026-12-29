@@ -2,11 +2,15 @@
 
 게시글·문서·이미지를 공유하기 전에 개인정보와 인증정보 후보를 찾고, 원문을 확인하며 가리거나 수정하는 **Windows용 로컬 프로그램**입니다.
 
-**현재 버전 0.1.5** · 검출 목록 정리 → 개별 처리 또는 선택한 연결 정보 처리 → 원본과 비교 → 사본 생성·재검사
+**현재 버전 0.1.6** · 검출 목록 정리 → 개별 처리 또는 선택한 연결 정보 처리 → 원본과 비교 → 사본 생성·재검사
 
-0.1.5는 파일 검사에 원문 중심 가림·가명 치환, 사용자가 직접 만드는 연결 정보, 동명이인의 위치별 분류, 선택형 동일값 일괄 변경을 추가합니다. 파일·게시글의 짧은 글자 선택과 문서 페이지에서 마우스를 뗄 때의 범위 인식을 수정했습니다.
+### 0.1.6 개선 사항
 
-### 0.1.5 파일 검사
+- **PDF 이미지 OCR**은 읽을 수 없는 기호가 나타나도 나머지 글자의 인식을 계속합니다.
+- **PDF 글자층 가림**은 선택한 글자의 좌표를 여백 없이 사용해 바로 옆 글자까지 지워지는 문제를 줄였습니다.
+- **Excel 병합 셀**은 값이 들어 있는 기준 셀을 검사합니다. 지원되는 XLSX의 병합 배치는 가림 사본에도 유지됩니다.
+
+### 파일 검사 주요 기능
 
 - 원문에서 후보를 선택하면 오른쪽에서 부분·전체·자동 가림과 가명 치환을 지정합니다. 기본은 그 한 위치이며, **동일한 내용도 함께 변경**을 체크한 경우에만 반복 위치를 검토합니다.
 - **이 항목을 주 정보로 지정**한 뒤 관련 정보를 수동 연결합니다. 관련 유형 선택은 아래로 펼쳐지고 주 유형을 제외합니다. 유형을 바꿔도 선택한 위치는 유지합니다.
@@ -26,12 +30,14 @@
 
 | 파일 | 용도 |
 |---|---|
-| **[Windows 설치 파일](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/download/v0.1.5/PrivacySelfAssessmentTool-Setup-0.1.5.exe)** | 프로그램을 처음 설치하거나 이전 버전에서 업데이트 |
+| **[Windows 설치 파일](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/download/v0.1.6/PrivacySelfAssessmentTool-Setup-0.1.6.exe)** | 프로그램을 처음 설치하거나 이전 버전에서 업데이트 |
 | [기본 예시 22개 ZIP](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/download/v0.1.5/PrivacySelfAssessmentTool-Examples-0.1.5.zip) | 설치판과 같은 문서 12종·게시글 10개 |
 | [확장 예시 52개 ZIP](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/download/v0.1.5/PrivacySelfAssessmentTool-TestExamples-0.1.5.zip) | 기본 22개에 문맥 비교 문서 28개·인증정보 문서 2개를 더한 묶음 |
 | [게시글 예시 10개 ZIP](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/download/v0.1.5/PrivacySelfAssessmentTool-Posts-0.1.5.zip) | 게시글 검사에서 불러오는 `.piipost` 파일만 다운로드 |
 
-[0.1.5 릴리스와 변경사항](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/tag/v0.1.5) · [파일 해시 확인](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/download/v0.1.5/SHA256SUMS.txt) · [확장 ZIP 전용 해시](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/download/v0.1.5/PrivacySelfAssessmentTool-TestExamples-0.1.5.sha256.txt)
+공개 예시의 내용은 0.1.5에서 제공한 것과 같으므로 기존 ZIP을 그대로 사용할 수 있습니다.
+
+[0.1.6 릴리스와 변경 사항](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/tag/v0.1.6) · [설치 파일 해시](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/download/v0.1.6/SHA256SUMS.txt) · [확장 ZIP 전용 해시](https://github.com/kstu5/Personal-Information-Self-Assessment-Tool/releases/download/v0.1.5/PrivacySelfAssessmentTool-TestExamples-0.1.5.sha256.txt)
 
 GitHub의 **Source code ZIP/TAR는 개발용 소스**입니다. 일반 사용자는 위 Windows 설치 파일을 받으세요. EXE에는 코드 서명을 적용하지 않았으며, SHA-256으로 다운로드한 파일이 배포본과 일치하는지 확인할 수 있습니다.
 
@@ -170,7 +176,7 @@ PDF 페이지와 DOCX·PPTX·HWPX·HWP 5의 지원 내장 이미지는 **검은 
 | DOCX·PPTX | 변환한 문서·슬라이드 페이지, 텍스트·위치 | 문서 페이지에서 직접 글자 선택 | 지원 텍스트·부가 정보 수정. 메모·노트·속성도 별도 확인 |
 | HWPX | 추출 본문을 재구성한 내용 | 내용·텍스트 화면의 글자 선택 | 지원 XML 텍스트·부가 정보 수정. 원래 쪽·표 배치 재현은 미지원 |
 | HWP 5 | 원본 기록과 연결한 본문·지원 내장 이미지 | 본문 글자 선택·이미지 영역 지정 | 지원 텍스트·이미지 가림, HWP 사본 저장 |
-| XLSX | 셀·숨김 영역·메모·속성 | 한 셀 안의 글자 선택 | 지원 수식 재계산 후 **값 전용 사본**으로 가림·수정 |
+| XLSX | 셀·병합 기준 셀·숨김 영역·메모·속성 | 한 셀 안의 글자 선택 | 병합 배치를 유지하며 지원 수식 재계산 후 **값 전용 사본**으로 가림·수정 |
 | PDF | 실제 페이지, 글자층·OCR 위치 | 페이지에서 직접 글자 선택·사각형 선택 | 선택 영역의 글자·픽셀 삭제 후 가림. **문구 교체 미지원** |
 | PNG·JPG·JPEG | 실제 이미지·OCR 위치 | 이미지에서 직접 OCR 글자 선택·사각형 선택 | 부분 가림·비공개 표시·문구 수정·영역 가림, PNG 출력 |
 

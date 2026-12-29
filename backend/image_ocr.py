@@ -51,10 +51,18 @@ def _recognize(api, frame, rect, original_size, psm):
     if ri is None:return []
     lines=[];line=None
     while True:
+        if ri.Empty(RIL.SYMBOL):
+            if not ri.Next(RIL.SYMBOL):break
+            continue
         if line is None or ri.IsAtBeginningOf(RIL.TEXTLINE):
             line={'text':'','boxes':[],'confidences':[]}
             lines.append(line)
-        symbol=ri.GetUTF8Text(RIL.SYMBOL) or '';box=ri.BoundingBox(RIL.SYMBOL)
+        try:
+            symbol=ri.GetUTF8Text(RIL.SYMBOL)
+        except RuntimeError as error:
+            if str(error)!='No text returned':raise
+            symbol=None
+        box=ri.BoundingBox(RIL.SYMBOL)
         if symbol and box:
             # RIL.TEXTLINE inserts artificial spaces between Korean word-iterator entries.
             # BlanksBeforeWord preserves the engine's actual spacing (e.g. 김민수, not 김 민 수).
@@ -64,6 +72,9 @@ def _recognize(api, frame, rect, original_size, psm):
                     max(0,min(original_size[0],x0+(box[2]-border)*sx)),max(0,min(original_size[1],y0+(box[3]-border)*sy))]
             confidence=float(ri.Confidence(RIL.SYMBOL))
             line['text']+=symbol;line['boxes'].extend([mapped]*len(symbol));line['confidences'].extend([confidence]*len(symbol))
+        else:
+            # A missing real symbol must not join unrelated fragments into an ID.
+            line=None
         if not ri.Next(RIL.SYMBOL):break
     result=[]
     for line in lines:

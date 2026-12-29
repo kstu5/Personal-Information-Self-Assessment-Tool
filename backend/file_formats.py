@@ -324,6 +324,7 @@ class Document:
 
     def read_excel(self):
         from openpyxl import load_workbook
+        from openpyxl.cell.cell import MergedCell
         entries = read_zip(self.path)
         if 'xl/workbook.xml' not in entries: raise FormatError('올바른 XLSX 파일이 아닙니다.')
         # Reject before a calculation engine can evaluate any external content.
@@ -373,6 +374,8 @@ class Document:
             hidden = ' · 숨김 시트' if sheet.sheet_state != 'visible' else ''
             for row in sheet:
                 for c in row:
+                    # Merged placeholders have no value or independent edit target.
+                    if isinstance(c,MergedCell):continue
                     loc = f'{sheet.title}!{c.coordinate}{hidden}'
                     if sheet.row_dimensions[c.row].hidden or sheet.column_dimensions[c.column_letter].hidden: loc += ' · 숨김 행/열'
                     if c.value is not None:

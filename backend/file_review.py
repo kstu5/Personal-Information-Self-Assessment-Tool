@@ -69,7 +69,7 @@ def replacement(text,label,choice):
     return ''.join('*' if i in hidden else c for i,c in enumerate(text))
 
 
-def image_mask_boxes(candidate,mode,asset):
+def image_mask_boxes(candidate,mode,asset,*,pdf_text=False):
     """The preview and exporter share these exact source-pixel rectangles."""
     masked=replacement(candidate['text'],candidate['label'],{'mode':mode})
     groups=[];current=[]
@@ -81,6 +81,12 @@ def image_mask_boxes(candidate,mode,asset):
     if current:groups.append(current)
     result=[]
     for group in groups:
+        if pdf_text:
+            # MuPDF removes native glyphs on any positive overlap. Keep the
+            # original glyph edges and subpixel precision, without OCR padding.
+            result.append([min(b[0] for b in group),min(b[1] for b in group),
+                           max(b[2] for b in group),max(b[3] for b in group)])
+            continue
         margin=max(2,min(6,max(b[3]-b[1] for b in group)*.06))
         result.append([max(0,math.floor(min(b[0] for b in group)-margin)),max(0,math.floor(min(b[1] for b in group)-margin)),
                        min(asset['width'],math.ceil(max(b[2] for b in group)+margin)),min(asset['height'],math.ceil(max(b[3] for b in group)+margin))])
@@ -314,7 +320,7 @@ class FileReviewStore:
                         if p.get('asset'):
                             item['asset']=p['asset'];item['boxes']=p['boxes'][lo:hi]
                             asset=next(v for v in manifest['assets'] if v['id']==p['asset'])
-                            item['maskBoxes']={mode:image_mask_boxes(item,mode,asset) for mode in ('full','partial')}
+                            item['maskBoxes']={mode:image_mask_boxes(item,mode,asset,pdf_text=p['target']['kind']=='pdftext') for mode in ('full','partial')}
                             if 'ocrConfidences' in p:
                                 values=[v for v in p['ocrConfidences'][lo:hi] if v is not None]
                                 item['ocrConfidence']=round(min(values),1) if values else 0
@@ -385,7 +391,8 @@ class FileReviewStore:
                 raise DocumentError('이미지 글자 위치가 없습니다. 이미지에서 영역을 직접 지정해 주세요.')
             item.update(asset=part['asset'], boxes=boxes)
             asset = next(a for a in job['manifest']['assets'] if a['id'] == part['asset'])
-            item['maskBoxes'] = {mode: image_mask_boxes(item, mode, asset) for mode in ('full', 'partial')}
+            item['maskBoxes'] = {mode: image_mask_boxes(item, mode, asset, pdf_text=part['target']['kind']=='pdftext')
+                                 for mode in ('full', 'partial')}
         return item
 
     def _set_candidates(self, job, candidates):
